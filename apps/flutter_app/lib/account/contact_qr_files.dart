@@ -1,7 +1,7 @@
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -26,21 +26,40 @@ class ContactQrView extends StatefulWidget {
   State<ContactQrView> createState() => _ContactQrViewState();
 }
 
-class _ContactQrViewState extends State<ContactQrView> {
-  late _ContactQrPainter _painter = _makePainter();
+// A page can be remounted while scrolling or changing tabs. Bound the cache
+// so revisiting a contact card does not repeat mask selection on the UI thread.
+final _qrJobs = <String, Future<QrImage>>{};
 
-  _ContactQrPainter _makePainter() => _ContactQrPainter(
-    widget.card,
-    QrCode.fromData(
-      data: widget.card,
-      errorCorrectLevel: QrErrorCorrectLevel.L,
-    ),
+QrImage _calculateContactQr(String card) => QrImage(
+  QrCode.fromData(data: card, errorCorrectLevel: QrErrorCorrectLevel.L),
+);
+
+Future<QrImage> prepareContactQr(String card) {
+  final cached = _qrJobs.remove(card);
+  if (cached != null) {
+    _qrJobs[card] = cached;
+    return cached;
+  }
+  final pending = compute(_calculateContactQr, card);
+  _qrJobs[card] = pending;
+  if (_qrJobs.length > 8) _qrJobs.remove(_qrJobs.keys.first);
+  // Failed jobs should be retryable on the next visit.
+  pending.then<void>(
+    (_) {},
+    onError: (Object error, StackTrace stack) {
+      if (identical(_qrJobs[card], pending)) _qrJobs.remove(card);
+    },
   );
+  return pending;
+}
+
+class _ContactQrViewState extends State<ContactQrView> {
+  late Future<QrImage> _matrix = prepareContactQr(widget.card);
 
   @override
   void didUpdateWidget(covariant ContactQrView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.card != widget.card) _painter = _makePainter();
+    if (oldWidget.card != widget.card) _matrix = prepareContactQr(widget.card);
   }
 
   @override
@@ -49,14 +68,26 @@ class _ContactQrViewState extends State<ContactQrView> {
     child: SizedBox.square(
       dimension: widget.size,
       child: RepaintBoundary(
-        child: CustomPaint(painter: _painter, isComplex: true),
+        child: FutureBuilder<QrImage>(
+          key: ValueKey(widget.card),
+          future: _matrix,
+          builder: (context, snapshot) {
+            if (snapshot.hasData) {
+              return CustomPaint(
+                painter: _ContactQrPainter(widget.card, snapshot.data!),
+                isComplex: true,
+              );
+            }
+            return const ColoredBox(color: Colors.white);
+          },
+        ),
       ),
     ),
   );
 }
 
 class _ContactQrPainter extends CustomPainter {
-  _ContactQrPainter(this.card, QrCode qr) : image = QrImage(qr);
+  _ContactQrPainter(this.card, this.image);
   final String card;
   final QrImage image;
 
@@ -93,10 +124,7 @@ class _ContactQrPainter extends CustomPainter {
 
 Future<Uint8List> encodeContactQrImage(String card) async {
   const pixels = 1200;
-  final qr = QrCode.fromData(
-    data: card,
-    errorCorrectLevel: QrErrorCorrectLevel.L,
-  );
+  final qr = await prepareContactQr(card);
   final recorder = ui.PictureRecorder();
   final canvas = ui.Canvas(recorder);
   _ContactQrPainter(card, qr).paint(canvas, ui.Size.square(pixels.toDouble()));

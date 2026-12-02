@@ -70,6 +70,8 @@ class _ContactsPageState extends State<ContactsPage> {
   int? _avatarRevision;
   final _friendSearch = TextEditingController();
   bool _transferringFriends = false;
+  String? _renderedCard;
+  Widget? _renderedShare;
 
   String get _relaySnapshot =>
       widget.relayNetwork?.contactRelayUrls.join('|') ?? '';
@@ -171,6 +173,7 @@ class _ContactsPageState extends State<ContactsPage> {
   }
 
   void _refreshCard() => setState(() {
+    _renderedShare = null;
     _card = _ownCard();
     data = (_card, _friends).wait;
   });
@@ -626,7 +629,15 @@ class _ContactsPageState extends State<ContactsPage> {
     }
   }
 
-  Widget _shareCard(String card) => Column(
+  Widget _shareCard(String card) {
+    if (_renderedCard != card || _renderedShare == null) {
+      _renderedCard = card;
+      _renderedShare = RepaintBoundary(child: _buildShareCard(card));
+    }
+    return _renderedShare!;
+  }
+
+  Widget _buildShareCard(String card) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Row(

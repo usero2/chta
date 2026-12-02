@@ -11,7 +11,7 @@ Future<void> showContactDetailsSheet(
   context: context,
   isScrollControlled: true,
   builder: (context) => SafeArea(
-    child: Padding(
+    child: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
       child: Column(
         mainAxisSize: MainAxisSize.min,

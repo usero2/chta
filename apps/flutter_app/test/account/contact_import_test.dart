@@ -208,6 +208,7 @@ void main() {
           errorCorrectLevel: QrErrorCorrectLevel.L,
         );
         final margin = contactQrMargin(size, qr.moduleCount);
+        await tester.runAsync(() => prepareContactQr(data));
         final boundary = GlobalKey();
         await tester.pumpWidget(
           MaterialApp(
@@ -219,7 +220,9 @@ void main() {
             ),
           ),
         );
-        await tester.pump();
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pumpAndSettle();
+        expect(find.descendant(of: find.byType(ContactQrView), matching: find.byType(CustomPaint)), findsOneWidget);
         final raster =
             (boundary.currentContext!.findRenderObject()!
                     as RenderRepaintBoundary)
